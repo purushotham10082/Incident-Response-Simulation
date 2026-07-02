@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>INC-2026-0417 — Incident Response Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-base:#0A0D12;
+    --bg-panel:#12161F;
+    --bg-panel-alt:#171C27;
+    --bg-raised:#1D2330;
+    --border:#232935;
+    --border-soft:#1A1F2A;
+    --text-primary:#E7E9EE;
+    --text-muted:#8B93A5;
+    --text-dim:#5A6272;
+    --critical:#F0555B;
+    --critical-bg:rgba(240,85,91,0.12);
+    --warning:#E8A23D;
+    --warning-bg:rgba(232,162,61,0.12);
+    --info:#4FA6D9;
+    --info-bg:rgba(79,166,217,0.12);
+    --success:#4CB782;
+    --success-bg:rgba(76,183,130,0.12);
+    --line:#2C3342;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:var(--bg-base);
+    color:var(--text-primary);
+    font-family:'IBM Plex Sans', sans-serif;
+    line-height:1.5;
+    padding-bottom:80px;
+  }
+  ::selection{ background:var(--info); color:#0A0D12; }
+
+  /* ===== HEADER ===== */
+  header{
+    border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg, var(--bg-panel-alt) 0%, var(--bg-base) 100%);
+    padding:28px 36px 22px;
+  }
+  .header-top{
+    display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;
+    max-width:1400px; margin:0 auto;
+  }
+  .header-id{ font-family:'IBM Plex Mono'; font-size:12px; color:var(--text-dim); letter-spacing:0.08em; text-transform:uppercase; margin-bottom:6px; }
+  .header-title{ font-size:26px; font-weight:700; letter-spacing:-0.01em; }
+  .header-sub{ color:var(--text-muted); font-size:14px; margin-top:6px; max-width:640px; }
+  .status-block{ text-align:right; }
+  .status-pill{
+    display:inline-flex; align-items:center; gap:8px;
+    padding:7px 14px; border-radius:20px; font-size:13px; font-weight:600;
+    font-family:'IBM Plex Mono'; letter-spacing:0.02em;
+    background:var(--critical-bg); color:var(--critical); border:1px solid rgba(240,85,91,0.35);
+    transition:all .4s ease;
+  }
+  .status-pill.contained{ background:var(--success-bg); color:var(--success); border-color:rgba(76,183,130,0.35); }
+  .status-pill .dot{ width:7px; height:7px; border-radius:50%; background:currentColor; animation:pulse 1.6s infinite; }
+  .status-pill.contained .dot{ animation:none; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+  .status-meta{ margin-top:8px; font-size:12px; color:var(--text-dim); font-family:'IBM Plex Mono'; }
+
+  .kpi-row{ display:flex; gap:10px; margin-top:18px; max-width:1400px; margin-left:auto; margin-right:auto; flex-wrap:wrap; }
+  .kpi{
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:10px;
+    padding:10px 16px; min-width:120px;
+  }
+  .kpi-val{ font-family:'IBM Plex Mono'; font-size:19px; font-weight:600; }
+  .kpi-label{ font-size:11px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-top:2px; }
+
+  main{ max-width:1400px; margin:0 auto; padding:32px 36px; }
+  section{ margin-bottom:44px; }
+  .section-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:16px; gap:12px; flex-wrap:wrap; }
+  .section-title{ font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); }
+  .section-title span{ color:var(--text-dim); font-weight:400; text-transform:none; letter-spacing:0; margin-left:8px; }
+
+  /* ===== KILL CHAIN STEPPER ===== */
+  .stepper{ display:flex; position:relative; gap:0; overflow-x:auto; padding-bottom:6px; }
+  .step{
+    flex:1; min-width:150px; position:relative; padding:16px 14px 14px; cursor:pointer;
+    border:1px solid var(--border); background:var(--bg-panel); transition:all .2s ease;
+  }
+  .step:first-child{ border-radius:10px 0 0 10px; }
+  .step:last-child{ border-radius:0 10px 10px 0; }
+  .step + .step{ border-left:none; }
+  .step:hover{ background:var(--bg-raised); }
+  .step.active{ background:var(--bg-raised); border-color:var(--info); box-shadow:inset 0 0 0 1px var(--info); z-index:2; }
+  .step-num{ font-family:'IBM Plex Mono'; font-size:11px; color:var(--text-dim); }
+  .step-name{ font-size:13px; font-weight:600; margin-top:5px; }
+  .step-time{ font-family:'IBM Plex Mono'; font-size:11px; color:var(--text-dim); margin-top:6px; }
+  .step-sev{ position:absolute; top:0; left:0; right:0; height:3px; }
+  .sev-critical{ background:var(--critical); }
+  .sev-high{ background:var(--warning); }
+  .sev-medium{ background:var(--info); }
+  .clear-filter{
+    font-family:'IBM Plex Mono'; font-size:12px; color:var(--info); background:none; border:1px solid var(--border);
+    padding:6px 12px; border-radius:6px; cursor:pointer; white-space:nowrap;
+  }
+  .clear-filter:hover{ border-color:var(--info); }
+
+  /* ===== TABS ===== */
+  .tabs{ display:flex; gap:4px; margin-bottom:14px; background:var(--bg-panel); border:1px solid var(--border); border-radius:9px; padding:4px; width:fit-content; }
+  .tab{ padding:8px 16px; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer; color:var(--text-muted); font-family:'IBM Plex Mono'; }
+  .tab.active{ background:var(--bg-raised); color:var(--text-primary); }
+
+  .toolbar{ display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .search-input{
+    flex:1; min-width:220px; background:var(--bg-panel); border:1px solid var(--border); border-radius:8px;
+    padding:9px 14px; color:var(--text-primary); font-family:'IBM Plex Mono'; font-size:13px;
+  }
+  .search-input:focus{ outline:none; border-color:var(--info); }
+  .search-input::placeholder{ color:var(--text-dim); }
+
+  /* ===== LOG TABLE ===== */
+  .log-panel{ background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  table{ width:100%; border-collapse:collapse; font-family:'IBM Plex Mono'; font-size:12.5px; }
+  thead th{
+    text-align:left; padding:10px 14px; background:var(--bg-panel-alt); color:var(--text-dim);
+    font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em; font-weight:500; border-bottom:1px solid var(--border);
+    position:sticky; top:0;
+  }
+  tbody td{ padding:9px 14px; border-bottom:1px solid var(--border-soft); vertical-align:top; }
+  tbody tr{ transition:background .15s; }
+  tbody tr:hover{ background:var(--bg-panel-alt); }
+  tbody tr.dim{ opacity:0.25; }
+  .badge{
+    display:inline-block; padding:2px 8px; border-radius:5px; font-size:10.5px; font-weight:600;
+    letter-spacing:0.03em; text-transform:uppercase;
+  }
+  .badge-critical{ background:var(--critical-bg); color:var(--critical); }
+  .badge-high{ background:var(--warning-bg); color:var(--warning); }
+  .badge-medium{ background:var(--info-bg); color:var(--info); }
+  .badge-info{ background:rgba(139,147,165,0.12); color:var(--text-muted); }
+  .mono-dim{ color:var(--text-dim); }
+  .ioc-hl{ color:var(--critical); font-weight:600; }
+  .empty-state{ text-align:center; padding:40px; color:var(--text-dim); font-family:'IBM Plex Mono'; font-size:13px; }
+
+  /* ===== IOC GRID ===== */
+  .ioc-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px; }
+  .ioc-card{ background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; transition:border-color .2s; }
+  .ioc-card:hover{ border-color:var(--line); }
+  .ioc-type{ font-size:10px; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-dim); font-weight:600; }
+  .ioc-value{ font-family:'IBM Plex Mono'; font-size:14px; font-weight:600; margin-top:5px; word-break:break-all; }
+  .ioc-context{ font-size:12px; color:var(--text-muted); margin-top:6px; }
+
+  /* ===== NARRATIVE ===== */
+  .narrative{ background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:22px 26px; }
+  .narrative p{ color:var(--text-muted); font-size:14px; margin-bottom:12px; }
+  .narrative p:last-child{ margin-bottom:0; }
+  .narrative strong{ color:var(--text-primary); }
+
+  /* ===== CONTAINMENT CHECKLIST ===== */
+  .progress-wrap{ display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+  .progress-track{ flex:1; height:6px; background:var(--bg-panel); border-radius:4px; overflow:hidden; border:1px solid var(--border); }
+  .progress-fill{ height:100%; background:linear-gradient(90deg, var(--info), var(--success)); width:0%; transition:width .4s ease; }
+  .progress-label{ font-family:'IBM Plex Mono'; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+
+  .checklist{ display:flex; flex-direction:column; gap:8px; }
+  .check-item{
+    display:flex; gap:12px; align-items:flex-start; background:var(--bg-panel); border:1px solid var(--border);
+    border-radius:9px; padding:13px 16px; cursor:pointer; transition:all .15s;
+  }
+  .check-item:hover{ border-color:var(--line); }
+  .check-item.done{ opacity:0.55; }
+  .check-box{
+    width:18px; height:18px; border-radius:5px; border:1.5px solid var(--text-dim); flex-shrink:0; margin-top:1px;
+    display:flex; align-items:center; justify-content:center; transition:all .15s;
+  }
+  .check-item.done .check-box{ background:var(--success); border-color:var(--success); }
+  .check-box svg{ width:11px; height:11px; opacity:0; transition:opacity .15s; }
+  .check-item.done .check-box svg{ opacity:1; }
+  .check-text-title{ font-size:13.5px; font-weight:600; }
+  .check-item.done .check-text-title{ text-decoration:line-through; text-decoration-color:var(--text-dim); }
+  .check-text-desc{ font-size:12.5px; color:var(--text-muted); margin-top:3px; }
+  .check-stage-tag{ font-family:'IBM Plex Mono'; font-size:10px; color:var(--text-dim); margin-left:auto; white-space:nowrap; padding-top:2px; }
+
+  footer{ max-width:1400px; margin:0 auto; padding:20px 36px; color:var(--text-dim); font-size:11.5px; font-family:'IBM Plex Mono'; border-top:1px solid var(--border); margin-top:20px; }
+
+  @media (max-width: 720px){
+    header, main{ padding-left:18px; padding-right:18px; }
+    .stepper{ flex-direction:column; }
+    .step:first-child{ border-radius:10px 10px 0 0; }
+    .step:last-child{ border-radius:0 0 10px 10px; }
+    .step + .step{ border-left:1px solid var(--border); border-top:none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div>
+      <div class="header-id">INC-2026-0417 · Simulated Training Exercise</div>
+      <div class="header-title">Brute Force → Lateral Movement</div>
+      <div class="header-sub">Compromise of finance workstation via credential brute force, followed by lateral movement to a file server and attempted data exfiltration. All hosts, IPs, and accounts below are fictional (RFC 5737 test range).</div>
+    </div>
+    <div class="status-block">
+      <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText">ACTIVE — UNCONTAINED</span></div>
+      <div class="status-meta">Detected 2026-06-14 04:26 UTC · Analyst: SOC-T2</div>
+    </div>
+  </div>
+  <div class="kpi-row">
+    <div class="kpi"><div class="kpi-val">2</div><div class="kpi-label">Hosts Affected</div></div>
+    <div class="kpi"><div class="kpi-val">2</div><div class="kpi-label">Accounts Compromised</div></div>
+    <div class="kpi"><div class="kpi-val">9</div><div class="kpi-label">IOCs Identified</div></div>
+    <div class="kpi"><div class="kpi-val">6</div><div class="kpi-label">Kill Chain Stages</div></div>
+    <div class="kpi"><div class="kpi-val">4h 12m</div><div class="kpi-label">Dwell Time</div></div>
+  </div>
+</header>
+
+<main>
+
+  <!-- KILL CHAIN -->
+  <section>
+    <div class="section-head">
+      <div class="section-title">Kill Chain <span>click a stage to filter logs &amp; IOCs below</span></div>
+      <button class="clear-filter" onclick="clearStage()">Clear filter</button>
+    </div>
+    <div class="stepper" id="stepper"></div>
+  </section>
+
+  <!-- LOGS -->
+  <section>
+    <div class="section-head">
+      <div class="section-title">Log Analysis <span id="logCount"></span></div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" data-src="winevt" onclick="setSource('winevt')">Windows Event Log</div>
+      <div class="tab" data-src="siem" onclick="setSource('siem')">SIEM (CEF)</div>
+    </div>
+    <div class="toolbar">
+      <input class="search-input" id="searchBox" placeholder="Filter by host, account, IP, event ID, or keyword…" oninput="renderLogs()">
+    </div>
+    <div class="log-panel">
+      <div style="overflow-x:auto; max-height:480px; overflow-y:auto;">
+        <table id="logTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- IOCs -->
+  <section>
+    <div class="section-head">
+      <div class="section-title">Indicators of Compromise <span id="iocCount"></span></div>
+    </div>
+    <div class="ioc-grid" id="iocGrid"></div>
+  </section>
+
+  <!-- NARRATIVE -->
+  <section>
+    <div class="section-title" style="margin-bottom:16px;">Incident Summary</div>
+    <div class="narrative">
+      <p><strong>Executive summary.</strong> Between 02:14 and 03:47 UTC, an external actor at <strong>203.0.113.77</strong> conducted a sustained RDP brute-force campaign against the account <strong>jsmith</strong> on workstation <strong>WKS-FIN-07</strong>, succeeding at 03:51 UTC. The actor executed an encoded PowerShell command, established a C2 beacon on port 4444, then used harvested credentials for the service account <strong>svc_helpdesk</strong> to pivot to file server <strong>SRV-FILE-02</strong>. A malicious service and scheduled task were installed for persistence, followed by bulk access to a finance share and an outbound transfer to the same external IP — assessed as an attempted exfiltration.</p>
+      <p><strong>Root cause.</strong> RDP was exposed to brute-force attempts without account lockout or MFA enforcement, and the compromised service account held excessive lateral privileges across the file server tier.</p>
+      <p><strong>Impact.</strong> Two hosts and two accounts compromised; no confirmed data loss at time of writing, exfiltration attempt was interrupted by network isolation. Investigation ongoing for any successful outbound transfer prior to containment.</p>
+      <p><strong>Recommendations.</strong> Enforce MFA and account lockout on all remote access paths; restrict RDP to jump-hosts behind VPN; rotate and scope-limit service account credentials; deploy alerting on new service/scheduled-task creation; review egress filtering for non-standard ports.</p>
+    </div>
+  </section>
+
+  <!-- CONTAINMENT -->
+  <section>
+    <div class="section-head">
+      <div class="section-title">Response &amp; Containment Actions</div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-label" id="progressLabel">0 / 8 complete</div>
+    </div>
+    <div class="checklist" id="checklist"></div>
+  </section>
+
+</main>
+
+<footer>Simulated exercise for SOC training purposes · Generated dashboard · No real systems, accounts, or IPs are represented</footer>
+
+<script>
+const stages = [
+  {id:1, name:"Initial Access", sub:"RDP Brute Force", time:"02:14–03:51", sev:"critical"},
+  {id:2, name:"Execution", sub:"Encoded PowerShell", time:"04:02", sev:"critical"},
+  {id:3, name:"Command &amp; Control", sub:"Beacon :4444", time:"04:05", sev:"critical"},
+  {id:4, name:"Lateral Movement", sub:"svc_helpdesk → SRV-FILE-02", time:"04:10–04:11", sev:"high"},
+  {id:5, name:"Persistence", sub:"Service + Scheduled Task", time:"04:13–04:15", sev:"high"},
+  {id:6, name:"Exfiltration Attempt", sub:"Outbound :443 transfer", time:"04:20–04:24", sev:"critical"}
+];
+
+const winevt = [
+  {t:"02:14:03", host:"WKS-FIN-07", eid:"4625", acct:"jsmith", src:"203.0.113.77", desc:"Failed logon (bad password) — RDP", stage:1, sev:"medium"},
+  {t:"02:14–03:47", host:"WKS-FIN-07", eid:"4625", acct:"jsmith", src:"203.0.113.77", desc:"1,214 additional failed logon attempts (brute force pattern)", stage:1, sev:"high"},
+  {t:"03:51:12", host:"WKS-FIN-07", eid:"4624", acct:"jsmith", src:"203.0.113.77", desc:"Successful logon — Type 10 (RemoteInteractive)", stage:1, sev:"critical"},
+  {t:"03:53:40", host:"WKS-FIN-07", eid:"4672", acct:"jsmith", src:"local", desc:"Special privileges assigned to standard user account (anomalous)", stage:1, sev:"critical"},
+  {t:"04:02:18", host:"WKS-FIN-07", eid:"Sysmon 1", acct:"jsmith", src:"local", desc:"Process created: powershell.exe -enc JAB3AGMAPQBOAGUAdw...", stage:2, sev:"critical"},
+  {t:"04:05:02", host:"WKS-FIN-07", eid:"Sysmon 3", acct:"jsmith", src:"203.0.113.77:4444", desc:"Outbound network connection established (non-standard port)", stage:3, sev:"critical"},
+  {t:"04:10:27", host:"WKS-FIN-07", eid:"4648", acct:"jsmith → svc_helpdesk", src:"local", desc:"Logon attempted using explicit alternate credentials", stage:4, sev:"high"},
+  {t:"04:11:05", host:"SRV-FILE-02", eid:"4624", acct:"svc_helpdesk", src:"10.20.30.14", desc:"Successful logon — Type 3 (Network)", stage:4, sev:"high"},
+  {t:"04:13:51", host:"SRV-FILE-02", eid:"7045", acct:"svc_helpdesk", src:"local", desc:"New service installed: 'WinRMUpd' — unsigned binary path", stage:5, sev:"critical"},
+  {t:"04:15:33", host:"SRV-FILE-02", eid:"4698", acct:"svc_helpdesk", src:"local", desc:"Scheduled task created: 'SysHealthCheck' — runs at logon", stage:5, sev:"high"},
+  {t:"04:20:09", host:"SRV-FILE-02", eid:"5145", acct:"svc_helpdesk", src:"10.20.30.14", desc:"Bulk access to network share \\\\SRV-FILE-02\\Finance$ (340 objects)", stage:6, sev:"high"},
+  {t:"04:24:47", host:"SRV-FILE-02", eid:"Sysmon 3", acct:"svc_helpdesk", src:"203.0.113.77:443", desc:"Large outbound transfer (~1.2GB) to external IP over HTTPS", stage:6, sev:"critical"},
+  {t:"04:26:15", host:"SRV-FILE-02", eid:"—", acct:"—", src:"—", desc:"EDR alert triggered: anomalous egress volume — analyst paged", stage:6, sev:"info"}
+];
+
+const siem = [
+  {t:"02:14:03", src:"firewall", host:"WKS-FIN-07", acct:"jsmith", ip:"203.0.113.77", desc:"cs1=RDP_BRUTE_FORCE cnt=1215 dst=10.20.30.41:3389 dispositionThreatConfidence=high", stage:1, sev:"high"},
+  {t:"03:51:12", src:"edr", host:"WKS-FIN-07", acct:"jsmith", ip:"203.0.113.77", desc:"cat=AuthSuccess act=logon result=success rt=RemoteInteractive", stage:1, sev:"critical"},
+  {t:"04:02:18", src:"edr", host:"WKS-FIN-07", acct:"jsmith", ip:"—", desc:"cat=ProcessCreate proc=powershell.exe cmdlineEnc=true parentImage=winlogon.exe", stage:2, sev:"critical"},
+  {t:"04:05:02", src:"proxy", host:"WKS-FIN-07", acct:"jsmith", ip:"203.0.113.77", desc:"cat=EgressConn dpt=4444 proto=TCP bytesOut=48200 categorization=C2_SUSPECTED", stage:3, sev:"critical"},
+  {t:"04:11:05", src:"edr", host:"SRV-FILE-02", acct:"svc_helpdesk", ip:"10.20.30.14", desc:"cat=AuthSuccess act=logon rt=Network src_host=WKS-FIN-07", stage:4, sev:"high"},
+  {t:"04:13:51", src:"edr", host:"SRV-FILE-02", acct:"svc_helpdesk", ip:"—", desc:"cat=ServiceInstall name=WinRMUpd signed=false path=C:\\Windows\\Temp\\svcupd.exe", stage:5, sev:"critical"},
+  {t:"04:15:33", src:"edr", host:"SRV-FILE-02", acct:"svc_helpdesk", ip:"—", desc:"cat=ScheduledTask name=SysHealthCheck trigger=logon persistence=true", stage:5, sev:"high"},
+  {t:"04:20:09", src:"fileserver", host:"SRV-FILE-02", acct:"svc_helpdesk", ip:"10.20.30.14", desc:"cat=ShareAccess share=Finance$ objectsRead=340 anomalyScore=0.91", stage:6, sev:"high"},
+  {t:"04:24:47", src:"proxy", host:"SRV-FILE-02", acct:"svc_helpdesk", ip:"203.0.113.77", desc:"cat=EgressConn dpt=443 bytesOut=1289042112 categorization=EXFIL_SUSPECTED", stage:6, sev:"critical"},
+  {t:"04:26:15", src:"siem-correlation", host:"SRV-FILE-02", acct:"—", ip:"—", desc:"cat=Alert rule=KillChain_LateralMovement_Exfil severity=critical caseOpened=INC-2026-0417", stage:6, sev:"info"}
+];
+
+const iocs = [
+  {type:"External IP", value:"203.0.113.77", ctx:"Brute-force source & C2/exfil endpoint", stage:1},
+  {type:"Compromised Account", value:"jsmith", ctx:"Initial access via credential brute force", stage:1},
+  {type:"Compromised Account", value:"svc_helpdesk", ctx:"Misused for lateral movement", stage:4},
+  {type:"Host", value:"WKS-FIN-07", ctx:"Patient zero — finance workstation", stage:1},
+  {type:"Host", value:"SRV-FILE-02", ctx:"Lateral movement target — file server", stage:4},
+  {type:"Port", value:"TCP 4444", ctx:"Non-standard outbound C2 port", stage:3},
+  {type:"Service Name", value:"WinRMUpd", ctx:"Unsigned binary, mimics legitimate WinRM naming", stage:5},
+  {type:"Scheduled Task", value:"SysHealthCheck", ctx:"Persistence mechanism, triggers at logon", stage:5},
+  {type:"Share Path", value:"\\\\SRV-FILE-02\\Finance$", ctx:"Bulk-accessed prior to exfil attempt", stage:6}
+];
+
+const checklist = [
+  {title:"Isolate WKS-FIN-07 from network", desc:"Network-quarantine the host via EDR to stop further C2 communication.", stage:1},
+  {title:"Isolate SRV-FILE-02 from network", desc:"Contain the file server to prevent further egress or spread.", stage:6},
+  {title:"Disable jsmith account", desc:"Force logoff, disable account, revoke active sessions and tokens.", stage:1},
+  {title:"Disable / rotate svc_helpdesk credentials", desc:"Reset password, review and scope down its access rights.", stage:4},
+  {title:"Block 203.0.113.77 at perimeter", desc:"Add to firewall and proxy deny lists; block associated ports.", stage:3},
+  {title:"Remove malicious service and scheduled task", desc:"Delete 'WinRMUpd' service and 'SysHealthCheck' task from SRV-FILE-02.", stage:5},
+  {title:"Forensic image both hosts", desc:"Capture memory and disk images before rebuild for root-cause analysis.", stage:6},
+  {title:"Hunt for further lateral spread", desc:"Search environment-wide for the same IOCs across other hosts.", stage:6}
+];
+
+let activeStage = null;
+let activeSource = "winevt";
+
+function sevBadge(sev){
+  const map = {critical:"CRIT", high:"HIGH", medium:"MED", info:"INFO"};
+  return `<span class="badge badge-${sev}">${map[sev]||sev}</span>`;
+}
+
+function renderStepper(){
+  const el = document.getElementById('stepper');
+  el.innerHTML = stages.map(s => `
+    <div class="step ${activeStage===s.id?'active':''}" onclick="setStage(${s.id})">
+      <div class="step-sev sev-${s.sev}"></div>
+      <div class="step-num">STAGE ${s.id}</div>
+      <div class="step-name">${s.name}</div>
+      <div class="step-time">${s.sub}</div>
+      <div class="step-time">${s.time} UTC</div>
+    </div>
+  `).join('');
+}
+
+function setStage(id){
+  activeStage = activeStage === id ? null : id;
+  renderStepper();
+  renderLogs();
+  renderIOCs();
+}
+function clearStage(){
+  activeStage = null;
+  renderStepper();
+  renderLogs();
+  renderIOCs();
+}
+function setSource(src){
+  activeSource = src;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.src===src));
+  renderLogs();
+}
+
+function highlightIOC(text){
+  let out = text;
+  const vals = iocs.map(i=>i.value).sort((a,b)=>b.length-a.length);
+  vals.forEach(v=>{
+    if(out.includes(v)){
+      out = out.split(v).join(`<span class="ioc-hl">${v}</span>`);
+    }
+  });
+  return out;
+}
+
+function renderLogs(){
+  const data = activeSource === 'winevt' ? winevt : siem;
+  const q = document.getElementById('searchBox').value.toLowerCase();
+  const filtered = data.filter(r=>{
+    const stageMatch = activeStage===null || r.stage===activeStage;
+    if(!stageMatch) return false;
+    if(!q) return true;
+    return JSON.stringify(r).toLowerCase().includes(q);
+  });
+
+  document.getElementById('logCount').textContent = `${filtered.length} of ${data.length} events`;
+
+  const table = document.getElementById('logTable');
+  if(activeSource === 'winevt'){
+    table.innerHTML = `
+      <thead><tr><th>Time (UTC)</th><th>Host</th><th>Event ID</th><th>Account</th><th>Source</th><th>Description</th><th>Sev</th></tr></thead>
+      <tbody>${filtered.length ? filtered.map(r=>`
+        <tr>
+          <td class="mono-dim">${r.t}</td>
+          <td>${r.host}</td>
+          <td>${r.eid}</td>
+          <td>${highlightIOC(r.acct)}</td>
+          <td class="mono-dim">${highlightIOC(r.src)}</td>
+          <td>${highlightIOC(r.desc)}</td>
+          <td>${sevBadge(r.sev)}</td>
+        </tr>`).join('') : `<tr><td colspan="7" class="empty-state">No events match this filter</td></tr>`}
+      </tbody>`;
+  } else {
+    table.innerHTML = `
+      <thead><tr><th>Time (UTC)</th><th>Source</th><th>Host</th><th>Account</th><th>IP</th><th>Description</th><th>Sev</th></tr></thead>
+      <tbody>${filtered.length ? filtered.map(r=>`
+        <tr>
+          <td class="mono-dim">${r.t}</td>
+          <td>${r.src}</td>
+          <td>${r.host}</td>
+          <td>${highlightIOC(r.acct)}</td>
+          <td class="mono-dim">${highlightIOC(r.ip)}</td>
+          <td>${highlightIOC(r.desc)}</td>
+          <td>${sevBadge(r.sev)}</td>
+        </tr>`).join('') : `<tr><td colspan="7" class="empty-state">No events match this filter</td></tr>`}
+      </tbody>`;
+  }
+}
+
+function renderIOCs(){
+  const filtered = iocs.filter(i => activeStage===null || i.stage===activeStage);
+  document.getElementById('iocCount').textContent = `${filtered.length} of ${iocs.length}`;
+  document.getElementById('iocGrid').innerHTML = filtered.map(i=>`
+    <div class="ioc-card">
+      <div class="ioc-type">${i.type}</div>
+      <div class="ioc-value">${i.value}</div>
+      <div class="ioc-context">${i.ctx}</div>
+    </div>
+  `).join('');
+}
+
+function renderChecklist(){
+  const el = document.getElementById('checklist');
+  el.innerHTML = checklist.map((c,idx)=>`
+    <div class="check-item" id="chk-${idx}" onclick="toggleCheck(${idx})">
+      <div class="check-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0A0D12" stroke-width="3"><path d="M4 12l6 6L20 6"/></svg>
+      </div>
+      <div>
+        <div class="check-text-title">${c.title}</div>
+        <div class="check-text-desc">${c.desc}</div>
+      </div>
+      <div class="check-stage-tag">Stage ${c.stage}</div>
+    </div>
+  `).join('');
+  updateProgress();
+}
+
+function toggleCheck(idx){
+  document.getElementById(`chk-${idx}`).classList.toggle('done');
+  updateProgress();
+}
+
+function updateProgress(){
+  const total = checklist.length;
+  const done = document.querySelectorAll('.check-item.done').length;
+  document.getElementById('progressFill').style.width = `${(done/total)*100}%`;
+  document.getElementById('progressLabel').textContent = `${done} / ${total} complete`;
+  const pill = document.getElementById('statusPill');
+  const text = document.getElementById('statusText');
+  if(done === total){
+    pill.classList.add('contained');
+    text.textContent = 'CONTAINED';
+  } else {
+    pill.classList.remove('contained');
+    text.textContent = 'ACTIVE — UNCONTAINED';
+  }
+}
+
+renderStepper();
+renderLogs();
+renderIOCs();
+renderChecklist();
+</script>
+
+</body>
+</html>
